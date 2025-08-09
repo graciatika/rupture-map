@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RUPTURE-MAP</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .container {
+            background-color: #ffffff;
+            border-radius: 1rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            max-width: 960px; /* Lebar maksimum untuk desktop */
+        }
+        @media (min-width: 768px) {
+            .container {
+                flex-direction: row;
+                height: 80vh; /* Tinggi untuk desktop */
+            }
+        }
+        .map-container {
+            flex-grow: 1;
+            position: relative;
+            background-color: #e2e8f0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 1rem;
+        }
+        canvas {
+            background-color: #cbd5e1;
+            border-radius: 0.75rem;
+            border: 2px solid #94a3b8;
+            max-width: 100%;
+            height: auto;
+            display: block; /* Menghilangkan margin bawah default */
+        }
+        .control-panel {
+            width: 100%;
+            padding: 1.5rem;
+            background-color: #1e293b; /* Biru tua */
+            color: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        @media (min-width: 768px) {
+            .control-panel {
+                width: 300px;
+                min-width: 300px;
+                max-height: 100%;
+                overflow-y: auto;
+            }
+        }
+        .btn {
+            padding: 0.75rem 1.25rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            text-align: center;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .btn-primary {
+            background-color: #3b82f6; /* Biru cerah */
+            color: #ffffff;
+        }
+        .btn-primary:hover {
+            background-color: #2563eb;
+            transform: translateY(-1px);
+        }
+        .btn-secondary {
+            background-color: #64748b; /* Abu-abu */
+            color: #ffffff;
+        }
+        .btn-secondary:hover {
+            background-color: #475569;
+            transform: translateY(-1px);
+        }
+        .notification-card {
+            background-color: #ef4444; /* Merah terang untuk peringatan */
+            color: #ffffff;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+            animation: fadeInOut 2s ease-in-out forwards;
+        }
+        @keyframes fadeInOut {
+            0% { opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+        .settings-section {
+            background-color: #334155;
+            padding: 1rem;
+            border-radius: 0.75rem;
+        }
+        .settings-section label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+        }
+        .settings-section select {
+            width: 100%;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            background-color: #475569;
+            border: 1px solid #64748b;
+            color: #f8fafc;
+        }
+        .rupture-legend {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            font-size: 0.8rem;
+            color: #cbd5e1;
+        }
+        .legend-color {
+            width: 15px;
+            height: 15px;
+            border-radius: 3px;
+            margin-right: 0.3rem;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500">
+    <div class="container">
+        <!-- Panel Peta -->
+        <div class="map-container">
+            <canvas id="ruptureMapCanvas"></canvas>
+            <div id="notificationDisplay" class="absolute top-4 left-1/2 -translate-x-1/2 hidden z-10 w-64">
+                <!-- Notifikasi akan muncul di sini -->
+            </div>
+        </div>
+
+        <!-- Panel Kontrol -->
+        <div class="control-panel">
+            <h1 class="text-3xl font-bold text-center mb-4">RUPTURE-MAP</h1>
+            <p class="text-sm text-center mb-4 text-gray-300">Simulasi & Peringatan Dini Gempa</p>
+
+            <div class="flex flex-col gap-3 mb-4">
+                <button id="startSimButton" class="btn btn-primary">Mulai Simulasi</button>
+                <button id="resetSimButton" class="btn btn-secondary">Reset Simulasi</button>
+                <button id="trainingModeButton" class="btn btn-secondary">Mode Latihan</button>
+            </div>
+
+            <div class="settings-section mb-4">
+                <h2 class="text-lg font-semibold mb-3 text-gray-200">Informasi & Status</h2>
+                <div class="text-sm mb-2">
+                    <p>Posisi Pengguna: <span id="userCoords" class="font-bold"></span></p>
+                    <p>Status Rupture: <span id="ruptureStatus" class="font-bold text-green-400">Aman</span></p>
+                    <p>Waktu Simulasi: <span id="simTime" class="font-bold">0 detik</span></p>
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <h2 class="text-lg font-semibold mb-3 text-gray-200">Legenda Rupture</h2>
+                <div class="rupture-legend">
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #4CAF50;"></div> Aman
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #FFEB3B;"></div> Berisiko
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #FF9800;"></div> Bahaya
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #F44336;"></div> Sangat Bahaya
+                    </div>
+                </div>
+            </div>
+
+            <p class="text-xs text-center mt-auto text-gray-400">RUPTURE-MAP &copy; 2025. Prototype.</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('ruptureMapCanvas');
+        const ctx = canvas.getContext('2d');
+        const startSimButton = document.getElementById('startSimButton');
+        const resetSimButton = document.getElementById('resetSimButton');
+        const trainingModeButton = document.getElementById('trainingModeButton');
+        const notificationDisplay = document.getElementById('notificationDisplay');
+        const userCoordsSpan = document.getElementById('userCoords');
+        const ruptureStatusSpan = document.getElementById('ruptureStatus');
+        const simTimeSpan = document.getElementById('simTime');
+
+        // Pengaturan Canvas dan Grid
+        const GRID_SIZE = 20; // Jumlah node per sisi (GRID_SIZE x GRID_SIZE)
+        let NODE_RADIUS = 5;
+        let NODE_GAP;
+        let canvasWidth, canvasHeight;
+        let CELL_SIZE;
+
+        // Data Simulasi
+        let grid = []; // Representasi grid kota
+        let adjacencyMatrix = []; // Matriks kedekatan untuk jalur
+        let ruptureIntensity = []; // Intensitas rupture untuk setiap node (0-1)
+        let evacuationPoints = []; // Titik aman evakuasi
+        let userPosition = { row: 0, col: 0 }; // Posisi pengguna
+        let currentEvacPath = []; // Jalur evakuasi saat ini
+        let simulationRunning = false;
+        let simulationTime = 0;
+        let ruptureOrigin = null;
+        let animationFrameId;
+
+        // Warna
+        const COLOR_NODE_SAFE = '#4CAF50'; // Hijau aman
+        const COLOR_NODE_RISK = '#FFEB3B'; // Kuning berisiko
+        const COLOR_NODE_DANGER = '#FF9800'; // Oranye bahaya
+        const COLOR_NODE_CRITICAL = '#F44336'; // Merah sangat bahaya
+        const COLOR_PATH_SAFE = '#00C853'; // Hijau cerah untuk jalur aman
+        const COLOR_PATH_RISK = '#FF8A65'; // Oranye muda untuk jalur berisiko
+        const COLOR_PATH_CUT = '#F44336'; // Merah untuk jalur terputus
+        const COLOR_BACKGROUND_MAP = '#cbd5e1';
+
+        // Fungsi utilitas untuk mendapatkan warna berdasarkan intensitas rupture
+        function getRuptureColor(intensity) {
+            if (intensity === 0) return COLOR_NODE_SAFE;
+            if (intensity < 0.3) return COLOR_NODE_RISK;
+            if (intensity < 0.7) return COLOR_NODE_DANGER;
+            return COLOR_NODE_CRITICAL;
+        }
+
+        // --- Inisialisasi Grid dan Data ---
+        function initializeGrid() {
+            grid = [];
+            adjacencyMatrix = [];
+            ruptureIntensity = [];
+            evacuationPoints = [];
+            currentEvacPath = [];
+            simulationTime = 0;
+            ruptureOrigin = null;
+
+            // Inisialisasi grid nodes dan rupture intensity
+            for (let r = 0; r < GRID_SIZE; r++) {
+                grid[r] = [];
+                ruptureIntensity[r] = [];
+                adjacencyMatrix[r] = [];
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    grid[r][c] = { row: r, col: c };
+                    ruptureIntensity[r][c] = 0; // Awalnya semua aman
+                    adjacencyMatrix[r][c] = {}; // Objek untuk menyimpan tetangga dan bobot
+                }
+            }
+
+            // Membangun adjacency matrix (koneksi antar node)
+            // Setiap node terhubung ke 8 tetangga (horisontal, vertikal, diagonal)
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const currentNode = grid[r][c];
+                    for (let dr = -1; dr <= 1; dr++) {
+                        for (let dc = -1; dc <= 1; dc++) {
+                            if (dr === 0 && dc === 0) continue; // Jangan ke diri sendiri
+                            const neighborR = r + dr;
+                            const neighborC = c + dc;
+
+                            if (neighborR >= 0 && neighborR < GRID_SIZE && neighborC >= 0 && neighborC < GRID_SIZE) {
+                                const neighborNode = grid[neighborR][neighborC];
+                                // Bobot default 1 untuk horisontal/vertikal, sqrt(2) untuk diagonal
+                                const weight = (dr === 0 || dc === 0) ? 1 : Math.sqrt(2);
+                                adjacencyMatrix[r][c][`${neighborR},${neighborC}`] = weight;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Atur posisi pengguna acak
+            userPosition = {
+                row: Math.floor(Math.random() * GRID_SIZE),
+                col: Math.floor(Math.random() * GRID_SIZE)
+            };
+
+            // Atur 3 titik evakuasi acak
+            evacuationPoints = [];
+            while (evacuationPoints.length < 3) {
+                const newEvacPoint = {
+                    row: Math.floor(Math.random() * GRID_SIZE),
+                    col: Math.floor(Math.random() * GRID_SIZE)
+                };
+                // Pastikan tidak sama dengan posisi pengguna dan tidak duplikat
+                const isDuplicate = evacuationPoints.some(p => p.row === newEvacPoint.row && p.col === newEvacPoint.row);
+                const isUser = userPosition.row === newEvacPoint.row && userPosition.col === newEvacPoint.col;
+                if (!isDuplicate && !isUser) {
+                    evacuationPoints.push(newEvacPoint);
+                }
+            }
+
+            // Atur ruptureOrigin acak
+            ruptureOrigin = {
+                row: Math.floor(Math.random() * GRID_SIZE),
+                col: Math.floor(Math.random() * GRID_SIZE)
+            };
+            // Pastikan tidak terlalu dekat dengan pengguna atau titik evakuasi
+            while (
+                (Math.abs(ruptureOrigin.row - userPosition.row) < GRID_SIZE / 4 && Math.abs(ruptureOrigin.col - userPosition.col) < GRID_SIZE / 4) ||
+                evacuationPoints.some(p => Math.abs(ruptureOrigin.row - p.row) < GRID_SIZE / 4 && Math.abs(ruptureOrigin.col - p.col) < GRID_SIZE / 4)
+            ) {
+                ruptureOrigin = {
+                    row: Math.floor(Math.random() * GRID_SIZE),
+                    col: Math.floor(Math.random() * GRID_SIZE)
+                };
+            }
+        }
+
+        // --- Fungsi Penggambaran ---
+        function resizeCanvas() {
+            const mapContainer = document.querySelector('.map-container');
+            const mapContainerWidth = mapContainer.clientWidth - 32; // Padding 1rem = 16px * 2 = 32px
+            const mapContainerHeight = mapContainer.clientHeight - 32;
+
+            // Pastikan canvas berbentuk persegi dan ukurannya minimal 1
+            const size = Math.max(1, Math.min(mapContainerWidth, mapContainerHeight)); 
+            canvasWidth = size;
+            canvasHeight = size;
+            canvas.width = canvasWidth;
+            canvas.height = canvasHeight;
+
+            CELL_SIZE = canvasWidth / GRID_SIZE;
+            // Pastikan NODE_RADIUS juga positif
+            NODE_RADIUS = Math.max(0.1, CELL_SIZE / 4); // Node sedikit lebih kecil dari setengah cell
+            NODE_GAP = CELL_SIZE - (NODE_RADIUS * 2);
+
+            draw();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+            ctx.fillStyle = COLOR_BACKGROUND_MAP;
+            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+            // Gambar semua node dan koneksi
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const x = c * CELL_SIZE + CELL_SIZE / 2;
+                    const y = r * CELL_SIZE + CELL_SIZE / 2;
+
+                    // Gambar koneksi (jalur) antar node
+                    for (const neighborKey in adjacencyMatrix[r][c]) {
+                        const [nr, nc] = neighborKey.split(',').map(Number);
+                        const nx = nc * CELL_SIZE + CELL_SIZE / 2;
+                        const ny = nr * CELL_SIZE + CELL_SIZE / 2;
+
+                        ctx.beginPath();
+                        ctx.moveTo(x, y);
+                        ctx.lineTo(nx, ny);
+
+                        // Tentukan warna jalur berdasarkan intensitas rupture di kedua node
+                        const currentRupture = ruptureIntensity[r][c];
+                        const neighborRupture = ruptureIntensity[nr][nc];
+                        const maxRupture = Math.max(currentRupture, neighborRupture);
+
+                        if (maxRupture >= 0.7) { // Jika jalur sangat berbahaya
+                            ctx.strokeStyle = COLOR_PATH_CUT;
+                            ctx.setLineDash([5, 5]); // Garis putus-putus
+                        } else if (maxRupture >= 0.3) { // Jika jalur berisiko
+                            ctx.strokeStyle = COLOR_PATH_RISK;
+                            ctx.setLineDash([]); // Garis penuh
+                        } else { // Jalur aman
+                            ctx.strokeStyle = COLOR_PATH_SAFE;
+                            ctx.setLineDash([]); // Garis penuh
+                        }
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    }
+
+                    // Gambar node
+                    ctx.beginPath();
+                    ctx.arc(x, y, NODE_RADIUS, 0, Math.PI * 2);
+                    ctx.fillStyle = getRuptureColor(ruptureIntensity[r][c]);
+                    ctx.fill();
+                    ctx.strokeStyle = '#333';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                }
+            }
+
+            // Gambar jalur evakuasi di atas semua node/koneksi
+            if (currentEvacPath.length > 1) {
+                ctx.beginPath();
+                ctx.strokeStyle = '#00FFFF'; // Cian cerah untuk jalur evakuasi
+                ctx.lineWidth = 4;
+                ctx.lineCap = 'round';
+                ctx.setLineDash([]); // Pastikan tidak putus-putus
+
+                const startNode = currentEvacPath[0];
+                let startX = startNode.col * CELL_SIZE + CELL_SIZE / 2;
+                let startY = startNode.row * CELL_SIZE + CELL_SIZE / 2;
+                ctx.moveTo(startX, startY);
+
+                for (let i = 1; i < currentEvacPath.length; i++) {
+                    const node = currentEvacPath[i];
+                    const x = node.col * CELL_SIZE + CELL_SIZE / 2;
+                    const y = node.row * CELL_SIZE + CELL_SIZE / 2;
+                    ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            }
+
+            // Gambar Titik Evakuasi
+            evacuationPoints.forEach(p => {
+                const x = p.col * CELL_SIZE + CELL_SIZE / 2;
+                const y = p.row * CELL_SIZE + CELL_SIZE / 2;
+                ctx.fillStyle = '#FFFFFF'; // Putih untuk perisai
+                ctx.beginPath();
+                ctx.moveTo(x, y - NODE_RADIUS * 1.5);
+                ctx.lineTo(x + NODE_RADIUS * 1.5, y);
+                ctx.lineTo(x, y + NODE_RADIUS * 1.5);
+                ctx.lineTo(x - NODE_RADIUS * 1.5, y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = '#3b82f6'; // Biru cerah
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            });
+
+            // Gambar Posisi Pengguna
+            const userX = userPosition.col * CELL_SIZE + CELL_SIZE / 2;
+            const userY = userPosition.row * CELL_SIZE + CELL_SIZE / 2;
+            ctx.beginPath();
+            ctx.arc(userX, userY, NODE_RADIUS * 1.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#3b82f6'; // Biru cerah untuk pengguna
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Animasi berkedip untuk pengguna
+            if (simulationRunning && simulationTime % 2 === 0) {
+                ctx.beginPath();
+                ctx.arc(userX, userY, NODE_RADIUS * 1.5, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(59, 130, 246, 0.5)'; // Biru dengan opacity
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+        }
+
+        // --- Algoritma Pencarian Jalur Terpendek (Dijkstra) ---
+        function findShortestPath(startNode, targetNodes, currentRuptureIntensities) {
+            const distances = {};
+            const previousNodes = {};
+            const unvisited = new Set(); // Node yang belum dikunjungi
+
+            // Inisialisasi jarak: tak terbatas untuk semua node, 0 untuk node awal
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const key = `${r},${c}`;
+                    distances[key] = Infinity;
+                    previousNodes[key] = null;
+                    unvisited.add(key);
+                }
+            }
+            distances[`${startNode.row},${startNode.col}`] = 0;
+
+            while (unvisited.size > 0) {
+                // Temukan node dengan jarak terpendek yang belum dikunjungi
+                let minDistance = Infinity;
+                let currentNodeKey = null;
+
+                for (const nodeKey of unvisited) {
+                    if (distances[nodeKey] < minDistance) {
+                        minDistance = distances[nodeKey];
+                        currentNodeKey = nodeKey;
+                    }
+                }
+
+                if (currentNodeKey === null) break; // Tidak ada jalur yang tersisa
+
+                unvisited.delete(currentNodeKey);
+
+                // Cek apakah sudah mencapai salah satu target node evakuasi
+                const [currR, currC] = currentNodeKey.split(',').map(Number);
+                if (targetNodes.some(target => target.row === currR && target.col === currC)) {
+                    // Bangun jalur dari previousNodes
+                    const path = [];
+                    let tempNodeKey = currentNodeKey;
+                    while (tempNodeKey) {
+                        const [r, c] = tempNodeKey.split(',').map(Number);
+                        path.unshift({ row: r, col: c });
+                        tempNodeKey = previousNodes[tempNodeKey];
+                    }
+                    return path;
+                }
+
+                // Perbarui jarak tetangga
+                for (const neighborKey in adjacencyMatrix[currR][currC]) {
+                    if (unvisited.has(neighborKey)) {
+                        const [neighborR, neighborC] = neighborKey.split(',').map(Number);
+                        const weight = adjacencyMatrix[currR][currC][neighborKey];
+
+                        // Tambahkan 'penalti' bobot jika node tetangga memiliki rupture tinggi
+                        const rupturePenalty = currentRuptureIntensities[neighborR][neighborC] * 100; // Bobot tinggi untuk area rupture
+                        const newDistance = distances[currentNodeKey] + weight + rupturePenalty;
+
+                        if (newDistance < distances[neighborKey]) {
+                            distances[neighborKey] = newDistance;
+                            previousNodes[neighborKey] = currentNodeKey;
+                        }
+                    }
+                }
+            }
+            return []; // Tidak ditemukan jalur
+        }
+
+        // --- Simulasi Rupture ---
+        function spreadRupture() {
+            if (!ruptureOrigin) return;
+
+            const RUPTURE_SPREAD_SPEED = 0.005; // Kecepatan penyebaran rupture per frame
+            const MAX_RUPTURE_DISTANCE = GRID_SIZE * 0.7; // Jarak maksimum rupture menyebar
+
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const dist = Math.sqrt(Math.pow(r - ruptureOrigin.row, 2) + Math.pow(c - ruptureOrigin.col, 2));
+                    if (dist <= MAX_RUPTURE_DISTANCE) {
+                        // Intensitas rupture meningkat seiring waktu dan mendekati pusat rupture
+                        let intensityIncrease = (1 - (dist / MAX_RUPTURE_DISTANCE)) * RUPTURE_SPREAD_SPEED;
+                        ruptureIntensity[r][c] = Math.min(1, ruptureIntensity[r][c] + intensityIncrease);
+                    }
+                }
+            }
+        }
+
+        // --- Loop Simulasi ---
+        function simulationLoop() {
+            if (!simulationRunning) {
+                cancelAnimationFrame(animationFrameId);
+                return;
+            }
+
+            simulationTime++;
+            simTimeSpan.textContent = `${simulationTime} detik`;
+
+            // Simulasi pergerakan pengguna (opsional, untuk prototype biar statis)
+            // if (simulationTime % 10 === 0) {
+            //     userPosition = {
+            //         row: Math.min(GRID_SIZE - 1, Math.max(0, userPosition.row + Math.floor(Math.random() * 3) - 1)),
+            //         col: Math.min(GRID_SIZE - 1, Math.max(0, userPosition.col + Math.floor(Math.random() * 3) - 1))
+            //     };
+            // }
+
+            // Sebarkan rupture
+            spreadRupture();
+
+            // Hitung ulang jalur evakuasi setiap beberapa detik atau jika rupture mencapai jalur saat ini
+            if (simulationTime % 5 === 0 || isPathAffectedByRupture(currentEvacPath, ruptureIntensity)) {
+                currentEvacPath = findShortestPath(userPosition, evacuationPoints, ruptureIntensity);
+                updateRuptureStatus();
+                if (currentEvacPath.length > 0 && simulationTime > 10 && ruptureIntensity[userPosition.row][userPosition.col] > 0.1 && !notificationDisplay.classList.contains('active')) {
+                     // Tampilkan notifikasi jika ada rupture dan jalur ditemukan
+                    const estimatedArrivalTime = calculateEvacTime(currentEvacPath);
+                    showNotification(`Rupture akan mencapai lokasi Anda dalam sekitar ${estimatedArrivalTime} detik. Segera evakuasi!`);
+                }
+            }
+
+            draw();
+            animationFrameId = requestAnimationFrame(simulationLoop);
+        }
+
+        function isPathAffectedByRupture(path, currentRuptureIntensities) {
+            if (path.length === 0) return false;
+            for (const node of path) {
+                if (currentRuptureIntensities[node.row][node.col] >= 0.7) { // Jika ada node di jalur yang sangat bahaya
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function calculateEvacTime(path) {
+            if (path.length <= 1) return 0;
+            let totalTime = 0;
+            for (let i = 0; i < path.length - 1; i++) {
+                const node1 = path[i];
+                const node2 = path[i + 1];
+                const key = `${node1.row},${node1.col}`;
+                const neighborKey = `${node2.row},${node2.col}`;
+                const weight = adjacencyMatrix[node1.row][node1.col][neighborKey] || 1; // Default 1 jika tidak ditemukan
+
+                // Perhitungkan penalti rupture untuk estimasi waktu
+                const rupturePenalty1 = ruptureIntensity[node1.row][node1.col] * 5;
+                const rupturePenalty2 = ruptureIntensity[node2.row][node2.col] * 5;
+                totalTime += weight + Math.max(rupturePenalty1, rupturePenalty2);
+            }
+            return Math.round(totalTime);
+        }
+
+
+        // --- Fungsi Notifikasi ---
+        let notificationTimeout;
+        function showNotification(message) {
+            notificationDisplay.innerHTML = `<div class="notification-card">${message}</div>`;
+            notificationDisplay.classList.remove('hidden');
+            notificationDisplay.classList.add('active'); // Tambahkan kelas active untuk animasi
+
+            clearTimeout(notificationTimeout);
+            notificationTimeout = setTimeout(() => {
+                notificationDisplay.classList.add('hidden');
+                notificationDisplay.classList.remove('active');
+            }, 5000); // Notifikasi akan hilang setelah 5 detik
+        }
+
+        // --- Update UI Info Panel ---
+        function updateRuptureStatus() {
+            userCoordsSpan.textContent = `(${userPosition.col}, ${userPosition.row})`;
+            const userRupture = ruptureIntensity[userPosition.row][userPosition.col];
+
+            if (userRupture === 0) {
+                ruptureStatusSpan.textContent = 'Aman';
+                ruptureStatusSpan.className = 'font-bold text-green-400';
+            } else if (userRupture < 0.3) {
+                ruptureStatusSpan.textContent = 'Berisiko Rendah';
+                ruptureStatusSpan.className = 'font-bold text-yellow-400';
+            } else if (userRupture < 0.7) {
+                ruptureStatusSpan.textContent = 'Berisiko Tinggi';
+                ruptureStatusSpan.className = 'font-bold text-orange-400';
+            } else {
+                ruptureStatusSpan.textContent = 'Dalam Bahaya!';
+                ruptureStatusSpan.className = 'font-bold text-red-500';
+            }
+        }
+
+        // --- Event Listener Tombol ---
+        startSimButton.addEventListener('click', () => {
+            if (!simulationRunning) {
+                simulationRunning = true;
+                startSimButton.textContent = 'Simulasi Berjalan...';
+                startSimButton.classList.remove('btn-primary');
+                startSimButton.classList.add('btn-secondary');
+                resetSimButton.classList.remove('btn-secondary');
+                resetSimButton.classList.add('btn-primary');
+                trainingModeButton.disabled = true;
+                simulationLoop();
+            }
+        });
+
+        resetSimButton.addEventListener('click', () => {
+            simulationRunning = false;
+            cancelAnimationFrame(animationFrameId);
+            initializeGrid();
+            resizeCanvas(); // Gambar ulang canvas setelah reset
+            updateRuptureStatus(); // Reset status teks
+            simTimeSpan.textContent = '0 detik'; // Reset waktu simulasi
+            startSimButton.textContent = 'Mulai Simulasi';
+            startSimButton.classList.add('btn-primary');
+            startSimButton.classList.remove('btn-secondary');
+            resetSimButton.classList.remove('btn-primary');
+            resetSimButton.classList.add('btn-secondary');
+            trainingModeButton.disabled = false;
+            notificationDisplay.classList.add('hidden'); // Sembunyikan notifikasi
+        });
+
+        trainingModeButton.addEventListener('click', () => {
+            resetSimButton.click(); // Reset dulu
+            setTimeout(() => {
+                // Atur skenario latihan (misal: rupture dimulai di tengah)
+                ruptureOrigin = { row: Math.floor(GRID_SIZE / 2), col: Math.floor(GRID_SIZE / 2) };
+                showNotification('MODE LATIHAN: Simulasi gempa dimulai dari pusat kota.');
+                startSimButton.click(); // Mulai simulasi
+            }, 500);
+        });
+
+        // --- Inisialisasi Awal ---
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = function() {
+            initializeGrid();
+            resizeCanvas(); // Panggil resize dan draw pertama kali
+            updateRuptureStatus();
+        };
+
+    </script>
+</body>
+</html>
